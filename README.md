@@ -9,7 +9,7 @@
 ## 🚀 Online zetten op GitHub Pages
 1. Upload alle bestanden uit deze map (`index.html`, `styles.css`, `app.js`, `manifest.json`, `sw.js`, de 4 `.png`-iconen, `LICENSE` en `README.md`) rechtstreeks in de hoofdmap van je publieke GitHub-repository.
 2. Ga naar **Settings → Pages** → *Branch:* `main` / `/ (root)` → **Save**.
-3. Open de resulterende `https://<gebruikersnaam>.github.io/foldplanner/`-link op je telefoon (Android of iPhone).
+3. Open de resulterende `https://wimknows-byte.github.io/foldplanner/`-link op je telefoon (Android of iPhone).
 
 ## 🔗 Vooraf ingestelde Cloudflare Worker
 - Worker URL: `https://autumn-water-6a68.wim-walraevens.workers.dev`
