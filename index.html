@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.workers.dev https://api.irail.be https://photon.komoot.io https://nominatim.openstreetmap.org https://routing.openstreetmap.de https://router.project-osrm.org https://api.open-meteo.com https://unpkg.com;">
+  <meta name="theme-color" content="#0b1420">
+  <meta name="description" content="FoldPlanner: Multimodal E-Folding Bike + Train, Metro, Tram & Bus Hub Planner">
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FoldPlanner">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="manifest" href="./manifest.json">
+
+  <title>FoldPlanner — E-Folding Bike + Transit Hub Planner</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5.5" cy="17.5" r="3.5"></circle>
+          <circle cx="18.5" cy="17.5" r="3.5"></circle>
+          <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"></path>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">Fold<span>Planner</span></h1>
+        <p class="brand-sub" id="ui-subtitle">E-plooifiets + Trein, Metro & Tram</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn-install" id="btn-install">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span id="ui-install-btn">Installeer</span>
+      </button>
+      <button type="button" class="btn-settings" id="btn-settings">
+        <span id="ui-settings-btn">Instellingen</span>
+        <span class="speed-pill" id="ui-speed-badge">22 km/u</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <section class="sidebar" aria-label="Routeplanner">
+      <div class="search-group">
+        <div class="input-row">
+          <div class="ac-wrapper">
+            <div class="field-box">
+              <span class="pin-badge pin-a">A</span>
+              <input type="text" id="input-a" class="search-input" autocomplete="off" spellcheck="false" placeholder="Vertrekpunt (adres, gemeente, station...)">
+              <button type="button" class="icon-btn gps-btn" id="btn-gps" title="GPS">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle>
+                  <line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line>
+                  <line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line>
+                </svg>
+              </button>
+            </div>
+            <ul class="ac-dropdown hidden" id="ac-list-a"></ul>
+          </div>
+        </div>
+        <div class="input-row">
+          <div class="ac-wrapper">
+            <div class="field-box">
+              <span class="pin-badge pin-b">B</span>
+              <input type="text" id="input-b" class="search-input" autocomplete="off" spellcheck="false" placeholder="Bestemming (adres, gemeente, station...)">
+            </div>
+            <ul class="ac-dropdown hidden" id="ac-list-b"></ul>
+          </div>
+          <button type="button" class="swap-btn" id="btn-swap" aria-label="Wissel A en B">⇅</button>
+        </div>
+      </div>
+
+      <div class="fav-bar" id="favorites-bar" aria-label="Favoriete stations"></div>
+
+      <div class="mode-filter-bar" id="mode-filter-bar">
+        <button type="button" class="mode-chip active" data-transit-mode="fast" id="ui-mode-fast">🚆🚇 Snelle lijnen (Trein/Metro/Tram)</button>
+        <button type="button" class="mode-chip" data-transit-mode="all" id="ui-mode-all">🚌 + Bus (De Lijn/MIVB/TEC)</button>
+      </div>
+
+      <div class="controls-bar">
+        <div class="time-pills" id="dep-mode-group">
+          <button type="button" class="time-pill active" data-dep-mode="now" id="ui-dep-now">Nu</button>
+          <button type="button" class="time-pill" data-dep-mode="plus15">+15m</button>
+          <button type="button" class="time-pill" data-dep-mode="custom" id="ui-dep-custom">Uur</button>
+        </div>
+        <input type="time" id="input-custom-time" class="custom-time-input hidden">
+        <button type="button" class="btn-calc" id="btn-calc">
+          <span id="ui-calc-btn">Bereken route</span>
+        </button>
+      </div>
+
+      <div class="results-area" id="results-container"></div>
+    </section>
+
+    <section class="map-pane" aria-label="Kaart">
+      <div id="map"></div>
+      <div class="map-click-toggle" id="map-click-bar">
+        <span id="ui-click-map">Klik kaart =</span>
+        <button type="button" class="target-btn active-a" data-map-target="A" id="btn-target-a">A</button>
+        <button type="button" class="target-btn" data-map-target="B" id="btn-target-b">B</button>
+      </div>
+      <div class="map-legend">
+        <span class="legend-item"><span class="legend-line" style="background:#10b981;"></span> <span id="ui-leg-bike">Fietsroute</span></span>
+        <span class="legend-item"><span class="legend-line" style="background:#0b1420;"></span> <span id="ui-leg-train">OV</span></span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="ui-settings-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="ui-settings-title">Instellingen</h2>
+        <button type="button" class="btn-close" id="btn-close-settings" aria-label="Sluiten">✕</button>
+      </div>
+      <div class="modal-tabs" id="settings-tabs">
+        <button type="button" class="tab-btn active" data-tab="lang" id="ui-tab-lang">Taal</button>
+        <button type="button" class="tab-btn" data-tab="bike" id="ui-tab-bike">Mijn fiets</button>
+        <button type="button" class="tab-btn" data-tab="favs" id="ui-tab-favs">Favorieten</button>
+        <button type="button" class="tab-btn" data-tab="api" id="ui-tab-api">Worker API</button>
+      </div>
+      <div class="modal-body">
+        <div class="tab-panel" id="panel-lang">
+          <div class="lang-grid" id="lang-options">
+            <button type="button" class="lang-option active" data-lang="nl"><span>Nederlands</span><span>NL</span></button>
+            <button type="button" class="lang-option" data-lang="fr"><span>Français</span><span>FR</span></button>
+            <button type="button" class="lang-option" data-lang="en"><span>English</span><span>EN</span></button>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="panel-bike">
+          <div class="form-field">
+            <div class="form-label-row"><label for="inp-speed" id="ui-lbl-speed">Kruissnelheid</label><span class="form-val" id="val-speed">22 km/u</span></div>
+            <input type="range" id="inp-speed" class="range-slider" min="14" max="30" step="1" value="22">
+          </div>
+          <div class="form-field">
+            <div class="form-label-row"><label for="inp-fold" id="ui-lbl-fold">Opplooitijd + naar perron</label><span class="form-val" id="val-fold">2 min</span></div>
+            <input type="range" id="inp-fold" class="range-slider" min="1" max="6" step="1" value="2">
+          </div>
+          <div class="form-field">
+            <div class="form-label-row"><label for="inp-unfold" id="ui-lbl-unfold">Uitplooitijd bij aankomst</label><span class="form-val" id="val-unfold">2 min</span></div>
+            <input type="range" id="inp-unfold" class="range-slider" min="1" max="5" step="1" value="2">
+          </div>
+          <div class="form-field">
+            <div class="form-label-row"><label for="inp-radius" id="ui-lbl-radius">Maximale fietsstraal naar hub</label><span class="form-val" id="val-radius">7 km</span></div>
+            <input type="range" id="inp-radius" class="range-slider" min="2" max="15" step="1" value="7">
+          </div>
+          <div class="switch-row">
+            <label for="inp-relief" id="ui-lbl-relief" style="font-size:0.86rem;font-weight:700;">Reliëf-correctie (bergop / bergaf)</label>
+            <input type="checkbox" id="inp-relief" checked>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="panel-favs">
+          <div class="fav-manage-list" id="fav-manage-list"></div>
+          <div class="add-fav-row">
+            <select id="select-add-fav" class="select-station"></select>
+            <button type="button" class="btn-add-fav" id="btn-add-fav">+</button>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="panel-api">
+          <div class="form-field">
+            <div class="form-label-row"><label for="inp-worker-url" id="ui-lbl-worker">Cloudflare Worker URL (Transitous)</label></div>
+            <input type="url" id="inp-worker-url" class="text-input" placeholder="https://autumn-water-6a68.wim-walraevens.workers.dev" value="https://autumn-water-6a68.wim-walraevens.workers.dev">
+            <button type="button" class="btn-test-worker" id="btn-test-worker">Test verbinding</button>
+            <div class="worker-status" id="worker-status"></div>
+          </div>
+          <p style="font-size:0.78rem;color:#64748b;line-height:1.4;margin:0;" id="ui-worker-help">
+            Via deze Worker combineert FoldPlanner MIVB-metro, De Lijn, TEC en Europese treinen (Transitous) met live NMBS-data (iRail).
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install Guide Modal -->
+  <div class="modal-backdrop hidden" id="modal-install" role="dialog" aria-modal="true" aria-labelledby="ui-install-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="ui-install-title">FoldPlanner installeren</h2>
+        <button type="button" class="btn-close" id="btn-close-install" aria-label="Sluiten">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="install-steps" id="install-guide-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
