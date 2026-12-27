@@ -68,6 +68,7 @@
                   <line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line>
                 </svg>
               </button>
+              <button type="button" class="icon-btn fav-toggle-btn" id="btn-fav-a" title="Bewaar als favoriet">☆</button>
             </div>
             <ul class="ac-dropdown hidden" id="ac-list-a"></ul>
           </div>
@@ -77,6 +78,7 @@
             <div class="field-box">
               <span class="pin-badge pin-b">B</span>
               <input type="text" id="input-b" class="search-input" autocomplete="off" spellcheck="false" placeholder="Bestemming (adres, gemeente, station...)">
+              <button type="button" class="icon-btn fav-toggle-btn" id="btn-fav-b" title="Bewaar als favoriet">☆</button>
             </div>
             <ul class="ac-dropdown hidden" id="ac-list-b"></ul>
           </div>
@@ -84,7 +86,7 @@
         </div>
       </div>
 
-      <div class="fav-bar" id="favorites-bar" aria-label="Favoriete stations"></div>
+      <div class="fav-bar" id="favorites-bar" aria-label="Favoriete plaatsen en stations"></div>
 
       <div class="mode-filter-bar" id="mode-filter-bar">
         <button type="button" class="mode-chip active" data-transit-mode="fast" id="ui-mode-fast">🚆🚇 Snelle lijnen (Trein/Metro/Tram)</button>
@@ -167,9 +169,12 @@
 
         <div class="tab-panel hidden" id="panel-favs">
           <div class="fav-manage-list" id="fav-manage-list"></div>
-          <div class="add-fav-row">
-            <select id="select-add-fav" class="select-station"></select>
-            <button type="button" class="btn-add-fav" id="btn-add-fav">+</button>
+          <div class="ac-wrapper">
+            <div class="field-box">
+              <span style="color:#f59e0b;font-size:1.05rem;">★</span>
+              <input type="text" id="input-add-fav" class="search-input" autocomplete="off" spellcheck="false" placeholder="Zoek station of adres...">
+            </div>
+            <ul class="ac-dropdown hidden" id="ac-list-fav"></ul>
           </div>
         </div>
 

@@ -1,4 +1,5 @@
-/* FoldPlanner v1.2 — Multimodal E-Folding Bike + Transitous & iRail Hub Planner
+/* FoldPlanner v1.3 — Multimodal E-Folding Bike + Transitous & iRail Hub Planner
+ * New in v1.3: Save any address, place, or station as Favorite via ★ star buttons or free search.
  * Open-Source Client-Side PWA (MIT License)
  */
 (function () {
@@ -24,6 +25,10 @@
       speedUnit: 'km/u',
       placeholderA: 'Vertrekpunt (adres, gemeente, station...)',
       placeholderB: 'Bestemming (adres, gemeente, station...)',
+      placeholderFav: 'Zoek station of adres om toe te voegen...',
+      favTitleAdd: 'Bewaar als favoriet',
+      favTitleRemove: 'Verwijder uit favorieten',
+      favEmpty: 'Nog geen favorieten opgeslagen.',
       depNow: 'Nu',
       depCustom: 'Uur',
       calcBtn: 'Bereken route',
@@ -90,6 +95,10 @@
       speedUnit: 'km/h',
       placeholderA: 'Départ (adresse, commune, gare...)',
       placeholderB: 'Destination (adresse, commune, gare...)',
+      placeholderFav: 'Chercher une gare ou adresse...',
+      favTitleAdd: 'Enregistrer comme favori',
+      favTitleRemove: 'Retirer des favoris',
+      favEmpty: 'Aucun favori enregistré.',
       depNow: 'Maint.',
       depCustom: 'Heure',
       calcBtn: 'Calculer',
@@ -156,6 +165,10 @@
       speedUnit: 'km/h',
       placeholderA: 'Origin (address, municipality, station...)',
       placeholderB: 'Destination (address, municipality, station...)',
+      placeholderFav: 'Search station or address to save...',
+      favTitleAdd: 'Save as favorite',
+      favTitleRemove: 'Remove from favorites',
+      favEmpty: 'No favorites saved yet.',
       depNow: 'Now',
       depCustom: 'Time',
       calcBtn: 'Plan route',
@@ -274,7 +287,7 @@
       unfoldMin: 2,
       maxRadiusKm: 7,
       useRelief: true,
-      transitMode: 'fast', // 'fast' | 'all'
+      transitMode: 'fast',
       workerUrl: DEFAULT_WORKER_URL,
       favorites: ['brussel-zuid', 'etterbeek', 'ukkel-kalevoet']
     };
@@ -291,7 +304,7 @@
         useRelief: typeof p.useRelief === 'boolean' ? p.useRelief : true,
         transitMode: p.transitMode === 'all' ? 'all' : 'fast',
         workerUrl: (typeof p.workerUrl === 'string' && p.workerUrl.startsWith('https://')) ? p.workerUrl : DEFAULT_WORKER_URL,
-        favorites: Array.isArray(p.favorites) ? p.favorites.filter((x) => typeof x === 'string').slice(0, 12) : defaults.favorites
+        favorites: Array.isArray(p.favorites) ? p.favorites.slice(0, 20) : defaults.favorites
       };
     } catch (_) {
       return defaults;
@@ -343,6 +356,82 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  // Unified Favorites helpers (backwards compatible with legacy string keys AND full address objects)
+  function getFavoriteObjects() {
+    return (prefs.favorites || []).map((f) => {
+      if (typeof f === 'string') {
+        const st = allStations.find((s) => s.key === f);
+        return st ? { id: st.key, label: stationDisplayName(st), lat: st.lat, lon: st.lon, elev: st.elev } : null;
+      }
+      if (f && typeof f === 'object' && typeof f.lat === 'number' && typeof f.lon === 'number' && f.label) {
+        return {
+          id: f.id || ('fav-' + f.lat.toFixed(4) + '-' + f.lon.toFixed(4)),
+          label: String(f.label),
+          lat: f.lat,
+          lon: f.lon,
+          elev: typeof f.elev === 'number' ? f.elev : undefined
+        };
+      }
+      return null;
+    }).filter(Boolean);
+  }
+
+  function isPointFavorite(pt) {
+    if (!pt || typeof pt.lat !== 'number' || typeof pt.lon !== 'number') return false;
+    return getFavoriteObjects().some((f) => haversineKm(f.lat, f.lon, pt.lat, pt.lon) < 0.08);
+  }
+
+  function addFavoriteObject(pt) {
+    if (!pt || typeof pt.lat !== 'number' || typeof pt.lon !== 'number') return;
+    const current = getFavoriteObjects();
+    if (current.some((f) => haversineKm(f.lat, f.lon, pt.lat, pt.lon) < 0.08)) return;
+    current.push({
+      id: 'fav-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+      label: pt.label,
+      lat: pt.lat,
+      lon: pt.lon,
+      elev: typeof pt.elev === 'number' ? pt.elev : undefined
+    });
+    prefs.favorites = current.slice(0, 20);
+    savePrefs();
+    renderFavoritesBar();
+    renderFavoritesManager();
+    updateFavStarButtons();
+  }
+
+  function toggleFavoritePoint(pt) {
+    if (!pt || typeof pt.lat !== 'number' || typeof pt.lon !== 'number') return;
+    const current = getFavoriteObjects();
+    const idx = current.findIndex((f) => haversineKm(f.lat, f.lon, pt.lat, pt.lon) < 0.08);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+      prefs.favorites = current;
+      savePrefs();
+      renderFavoritesBar();
+      renderFavoritesManager();
+      updateFavStarButtons();
+    } else {
+      addFavoriteObject(pt);
+    }
+  }
+
+  function updateFavStarButtons() {
+    const bA = $('btn-fav-a');
+    const bB = $('btn-fav-b');
+    if (bA) {
+      const favA = isPointFavorite(pointA);
+      bA.textContent = favA ? '★' : '☆';
+      bA.classList.toggle('is-fav', favA);
+      bA.title = favA ? t('favTitleRemove') : t('favTitleAdd');
+    }
+    if (bB) {
+      const favB = isPointFavorite(pointB);
+      bB.textContent = favB ? '★' : '☆';
+      bB.classList.toggle('is-fav', favB);
+      bB.title = favB ? t('favTitleRemove') : t('favTitleAdd');
+    }
+  }
+
   async function fetchWithTimeout(url, timeoutMs, externalSignal) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -379,8 +468,8 @@
         }
       });
       allStations = merged;
-      populateAddFavoriteSelect();
       renderFavoritesBar();
+      renderFavoritesManager();
     } catch (_) {}
   }
 
@@ -647,13 +736,11 @@
     const results = [];
 
     try {
-      // 1. Direct bike baseline
       if (haversineKm(pointA.lat, pointA.lon, pointB.lat, pointB.lon) <= 22) {
         const directSeg = await computeBikeSegment(pointA, pointB);
         results.push({ type: 'bike-only', departMs, arriveMs: departMs + directSeg.durationMin * 60000, totalMin: directSeg.durationMin, bike1: directSeg });
       }
 
-      // 2. Run Transitous (Metro/Tram/Bus/Train) AND iRail (Live NMBS) in parallel!
       const transitousPromise = fetchTransitousRoutes(pointA, pointB, departMs);
 
       const irailPromise = (async () => {
@@ -860,11 +947,19 @@
     if (which === 'A') { pointA = pt; $('input-a').value = pt ? pt.label : ''; $('ac-list-a').classList.add('hidden'); }
     else { pointB = pt; $('input-b').value = pt ? pt.label : ''; $('ac-list-b').classList.add('hidden'); }
     syncMarkers();
+    updateFavStarButtons();
     if (autoCalc && pointA && pointB) calculateRoutes();
     else renderResults();
   }
 
-  let acTimers = { A: null, B: null }, acAbort = { A: null, B: null }, acItems = { A: [], B: [] };
+  // Unified autocomplete for A, B and Favorites search ('FAV')
+  let acTimers = { A: null, B: null, FAV: null };
+  let acAbort = { A: null, B: null, FAV: null };
+  let acItems = { A: [], B: [], FAV: [] };
+
+  function acListEl(which) {
+    return which === 'A' ? $('ac-list-a') : (which === 'B' ? $('ac-list-b') : $('ac-list-fav'));
+  }
 
   function searchLocal(query) {
     const q = query.trim().toLowerCase();
@@ -884,7 +979,8 @@
 
   function renderAutocomplete(which, items) {
     acItems[which] = items;
-    const ul = which === 'A' ? $('ac-list-a') : $('ac-list-b');
+    const ul = acListEl(which);
+    if (!ul) return;
     if (!items || items.length === 0) { ul.classList.add('hidden'); ul.innerHTML = ''; return; }
     ul.innerHTML = items.map((it, idx) =>
       '<li class="ac-item" data-which="' + which + '" data-idx="' + idx + '"><div><div class="ac-item-main">' + escapeHtml(it.label) + '</div>' +
@@ -924,18 +1020,20 @@
   }
 
   function renderFavoritesBar() {
-    $('favorites-bar').innerHTML = prefs.favorites.map((k) => allStations.find((s) => s.key === k)).filter(Boolean)
-      .map((st) => '<button type="button" class="fav-chip" data-fav-key="' + escapeHtml(st.key) + '"><span class="fav-star">★</span> ' + escapeHtml(stationDisplayName(st)) + '</button>').join('');
+    $('favorites-bar').innerHTML = getFavoriteObjects()
+      .map((fav) => '<button type="button" class="fav-chip" data-fav-id="' + escapeHtml(fav.id) + '"><span class="fav-star">★</span> ' + escapeHtml(fav.label) + '</button>')
+      .join('');
   }
 
   function renderFavoritesManager() {
-    $('fav-manage-list').innerHTML = prefs.favorites.map((k) => allStations.find((s) => s.key === k)).filter(Boolean)
-      .map((st) => '<div class="fav-manage-item"><span>★ ' + escapeHtml(stationDisplayName(st)) + '</span><button type="button" class="btn-del-fav" data-del-fav="' + escapeHtml(st.key) + '">' + escapeHtml(t('delBtn')) + '</button></div>').join('');
-  }
-
-  function populateAddFavoriteSelect() {
-    $('select-add-fav').innerHTML = allStations.slice().sort((a, b) => stationDisplayName(a).localeCompare(stationDisplayName(b)))
-      .map((st) => '<option value="' + escapeHtml(st.key) + '">' + escapeHtml(stationDisplayName(st)) + '</option>').join('');
+    const objs = getFavoriteObjects();
+    if (objs.length === 0) {
+      $('fav-manage-list').innerHTML = '<div class="status-box" style="padding:10px;font-size:0.82rem;">' + escapeHtml(t('favEmpty')) + '</div>';
+      return;
+    }
+    $('fav-manage-list').innerHTML = objs
+      .map((fav) => '<div class="fav-manage-item"><span>★ ' + escapeHtml(fav.label) + '</span><button type="button" class="btn-del-fav" data-del-fav-id="' + escapeHtml(fav.id) + '">' + escapeHtml(t('delBtn')) + '</button></div>')
+      .join('');
   }
 
   function setMapClickTarget(target) {
@@ -952,6 +1050,7 @@
     $('ui-speed-badge').textContent = prefs.speedKmh + ' ' + t('speedUnit');
     $('input-a').placeholder = t('placeholderA');
     $('input-b').placeholder = t('placeholderB');
+    $('input-add-fav').placeholder = t('placeholderFav');
     $('ui-dep-now').textContent = t('depNow');
     $('ui-dep-custom').textContent = t('depCustom');
     $('ui-calc-btn').textContent = t('calcBtn');
@@ -994,7 +1093,10 @@
       '<div class="install-box"><h3>' + escapeHtml(t('iosTitle')) + '</h3><ol>' + iosList + '</ol></div>' +
       '<div class="install-box"><h3>' + escapeHtml(t('androidTitle')) + '</h3><ol>' + andList + '</ol></div>';
 
-    renderFavoritesBar(); renderFavoritesManager(); populateAddFavoriteSelect(); renderResults();
+    renderFavoritesBar();
+    renderFavoritesManager();
+    updateFavStarButtons();
+    renderResults();
   }
 
   function bindEvents() {
@@ -1002,17 +1104,37 @@
     $('input-b').addEventListener('focus', () => { lastFocusedField = 'B'; });
     $('input-a').addEventListener('input', (e) => handleAutocompleteInput('A', e.target.value));
     $('input-b').addEventListener('input', (e) => handleAutocompleteInput('B', e.target.value));
+    $('input-add-fav').addEventListener('input', (e) => handleAutocompleteInput('FAV', e.target.value));
 
-    ['ac-list-a', 'ac-list-b'].forEach((id) => {
+    ['ac-list-a', 'ac-list-b', 'ac-list-fav'].forEach((id) => {
       $(id).addEventListener('pointerdown', (e) => {
-        const li = e.target.closest('.ac-item'); if (!li) return; e.preventDefault();
-        const item = acItems[li.getAttribute('data-which')][parseInt(li.getAttribute('data-idx'), 10)];
-        if (item) setPoint(li.getAttribute('data-which'), item, true);
+        const li = e.target.closest('.ac-item');
+        if (!li) return;
+        e.preventDefault();
+        const which = li.getAttribute('data-which');
+        const idx = parseInt(li.getAttribute('data-idx'), 10);
+        const item = acItems[which] && acItems[which][idx];
+        if (!item) return;
+        if (which === 'FAV') {
+          addFavoriteObject(item);
+          $('input-add-fav').value = '';
+          $('ac-list-fav').classList.add('hidden');
+        } else {
+          setPoint(which, item, true);
+        }
       });
     });
 
+    // Quick star buttons inside A and B route fields
+    $('btn-fav-a').addEventListener('click', () => { if (pointA) toggleFavoritePoint(pointA); });
+    $('btn-fav-b').addEventListener('click', () => { if (pointB) toggleFavoritePoint(pointB); });
+
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('.ac-wrapper')) { $('ac-list-a').classList.add('hidden'); $('ac-list-b').classList.add('hidden'); }
+      if (!e.target.closest('.ac-wrapper')) {
+        $('ac-list-a').classList.add('hidden');
+        $('ac-list-b').classList.add('hidden');
+        $('ac-list-fav').classList.add('hidden');
+      }
     });
 
     $('btn-gps').addEventListener('click', () => {
@@ -1027,13 +1149,25 @@
     $('btn-swap').addEventListener('click', () => {
       const tmp = pointA; pointA = pointB; pointB = tmp;
       $('input-a').value = pointA ? pointA.label : ''; $('input-b').value = pointB ? pointB.label : '';
-      syncMarkers(); if (pointA && pointB) calculateRoutes(); else renderResults();
+      syncMarkers(); updateFavStarButtons();
+      if (pointA && pointB) calculateRoutes(); else renderResults();
     });
 
     $('favorites-bar').addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-fav-key]'); if (!chip) return;
-      const st = allStations.find((s) => s.key === chip.getAttribute('data-fav-key')); if (!st) return;
-      setPoint(!pointA ? 'A' : (!pointB ? 'B' : lastFocusedField), { label: stationDisplayName(st), lat: st.lat, lon: st.lon, elev: st.elev }, true);
+      const chip = e.target.closest('[data-fav-id]'); if (!chip) return;
+      const fav = getFavoriteObjects().find((f) => f.id === chip.getAttribute('data-fav-id'));
+      if (!fav) return;
+      setPoint(!pointA ? 'A' : (!pointB ? 'B' : lastFocusedField), { label: fav.label, lat: fav.lat, lon: fav.lon, elev: fav.elev }, true);
+    });
+
+    $('fav-manage-list').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-fav-id]'); if (!del) return;
+      const delId = del.getAttribute('data-del-fav-id');
+      prefs.favorites = getFavoriteObjects().filter((f) => f.id !== delId);
+      savePrefs();
+      renderFavoritesBar();
+      renderFavoritesManager();
+      updateFavStarButtons();
     });
 
     $('mode-filter-bar').addEventListener('click', (e) => {
@@ -1120,16 +1254,6 @@
       } catch (_) {
         st.className = 'worker-status err'; st.textContent = t('workerErr');
       }
-    });
-
-    $('btn-add-fav').addEventListener('click', () => {
-      const val = $('select-add-fav').value;
-      if (val && !prefs.favorites.includes(val)) { prefs.favorites.push(val); savePrefs(); renderFavoritesBar(); renderFavoritesManager(); }
-    });
-    $('fav-manage-list').addEventListener('click', (e) => {
-      const del = e.target.closest('[data-del-fav]'); if (!del) return;
-      prefs.favorites = prefs.favorites.filter((k) => k !== del.getAttribute('data-del-fav'));
-      savePrefs(); renderFavoritesBar(); renderFavoritesManager();
     });
 
     if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) $('btn-install').classList.add('hidden');

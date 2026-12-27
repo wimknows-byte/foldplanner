@@ -1,5 +1,5 @@
-/* FoldPlanner Service Worker v1.2.0 */
-const CACHE_NAME = 'foldplanner-shell-v1.2.0';
+/* FoldPlanner Service Worker v1.3.0 */
+const CACHE_NAME = 'foldplanner-shell-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',
